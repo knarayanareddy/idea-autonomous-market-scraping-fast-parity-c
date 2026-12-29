@@ -51,14 +51,15 @@ class ApifyTriggerClient:
                 "note": "Apify token not provided or dry-run active; simulated cloud trigger.",
             }
 
-        url = f"https://api.apify.com/v2/acts/{actor_id}/runs?token={self.api_token}"
+        url = f"https://api.apify.com/v2/acts/{actor_id}/runs"
+        headers = {"Authorization": f"Bearer {self.api_token}"}
         try:
-            resp = requests.post(url, json=payload, timeout=20)
+            resp = requests.post(url, json=payload, headers=headers, timeout=20)
             resp.raise_for_status()
             data = resp.json()
             run_id = data.get("data", {}).get("id")
-            logger.info(f"Apify Actor triggered successfully (Run ID: {run_id})")
+            logger.info("Apify Actor triggered successfully (Run ID: %s)", run_id)
             return {"status": "triggered", "run_id": run_id, "data": data}
         except Exception as exc:
-            logger.error(f"Failed to trigger Apify Actor: {exc}")
-            return {"status": "error", "error": str(exc)}
+            logger.error("Failed to trigger Apify Actor: %s", type(exc).__name__)
+            return {"status": "error", "error": "Apify trigger request failed"}

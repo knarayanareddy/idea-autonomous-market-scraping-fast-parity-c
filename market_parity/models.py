@@ -34,7 +34,7 @@ class ListingItem(BaseModel):
     external_id: str = Field(..., description="Unique ID on the marketplace")
     marketplace: MarketplaceSource = Field(..., description="Origin platform")
     title: str = Field(..., description="Item listing title")
-    price: float = Field(..., description="Current listed price in float")
+    price: float = Field(..., ge=0, description="Current listed price in float")
     currency: str = Field(default="EUR", description="Currency ISO code")
     url: str = Field(..., description="Canonical product URL")
     seller: Optional[str] = Field(default=None, description="Seller handle / username")

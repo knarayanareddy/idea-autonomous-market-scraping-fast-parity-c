@@ -7,11 +7,12 @@ import sys
 from typing import Optional
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
 from .apify_trigger import ApifyTriggerClient
-from .crawler import MarketplaceCrawler
+from .crawler import CrawlerError, MarketplaceCrawler
 from .database import DuckDBMarketStore
 from .models import MarketplaceSource
 from .parity_checker import ParityChecker
@@ -31,28 +32,39 @@ def run_pipeline(
     console.print(
         Panel.fit(
             f"[bold cyan]Autonomous Market Scraping & Fast Parity Check[/bold cyan]\n"
-            f"[dim]Query:[/dim] [yellow]{query}[/yellow] | [dim]Source:[/dim] [green]{source.value.upper()}[/green] | [dim]Dry Run:[/dim] {dry_run}",
+            f"[dim]Query:[/dim] [yellow]{escape(query)}[/yellow] | [dim]Source:[/dim] [green]{source.value.upper()}[/green] | [dim]Dry Run:[/dim] {dry_run}",
             border_style="cyan",
         )
     )
 
     store = DuckDBMarketStore(db_path=db_path)
-    crawler = MarketplaceCrawler()
-    checker = ParityChecker(store)
-    apify = ApifyTriggerClient()
+    try:
+        crawler = MarketplaceCrawler()
+        checker = ParityChecker(store)
+        apify = ApifyTriggerClient()
 
-    # 1. Fast Crawl
-    with console.status(f"[bold green]Crawling {source.value} index..."):
-        fresh = crawler.fetch_listings(query=query, source=source, simulated_scenario=scenario)
+        # 1. Fast Crawl
+        with console.status(f"[bold green]Crawling {source.value} index..."):
+            try:
+                fresh = crawler.fetch_listings(query=query, source=source, simulated_scenario=scenario)
+            except CrawlerError as exc:
+                console.print(f"[bold red]Crawl failed:[/bold red] {escape(str(exc))}")
+                return 1
 
-    console.print(f"✓ Crawled [bold]{len(fresh)}[/bold] candidate listing(s) from {source.value}.")
+        console.print(f"✓ Crawled [bold]{len(fresh)}[/bold] candidate listing(s) from {source.value}.")
+        return _finish_pipeline(query, source, fresh, dry_run, store, checker, apify, apify_actor)
+    finally:
+        store.close()
+
+
+def _finish_pipeline(query, source, fresh, dry_run, store, checker, apify, apify_actor):
 
     # 2. Local Parity Check
     with console.status("[bold blue]Running DuckDB parity comparison..."):
         delta = checker.evaluate_parity(query=query, marketplace=source, fresh_listings=fresh)
 
     # 3. Print Results Table
-    table = Table(title=f"Parity Delta Analysis ({query})", border_style="blue")
+    table = Table(title=f"Parity Delta Analysis ({escape(query)})", border_style="blue")
     table.add_column("Category", style="cyan")
     table.add_column("Count", justify="right", style="bold")
     table.add_column("Details", style="dim")
@@ -97,7 +109,6 @@ def run_pipeline(
     else:
         console.print("[dim][DRY-RUN] DuckDB updates skipped.[/dim]")
 
-    store.close()
     return 0
 
 

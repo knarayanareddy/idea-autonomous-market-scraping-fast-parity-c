@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import random
 import re
-from typing import List, Optional
 import urllib.parse
+from typing import List, Optional
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,6 +15,15 @@ from bs4 import BeautifulSoup
 from .models import ListingItem, MarketplaceSource
 
 logger = logging.getLogger("market_parity.crawler")
+
+
+class CrawlerError(RuntimeError):
+    """Raised when a live marketplace crawl fails."""
+
+
+def stable_external_id(value: str) -> str:
+    """Return a deterministic fallback identifier for a listing URL."""
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 DEFAULT_USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -105,9 +115,9 @@ class MarketplaceCrawler:
         try:
             resp = self.session.get(url, headers=self._headers(), timeout=self.timeout)
             resp.raise_for_status()
-        except Exception as exc:
-            logger.warning(f"eBay crawl failed: {exc}. Falling back to mock feed.")
-            return self._fetch_mock(query, max_results)
+        except requests.RequestException as exc:
+            logger.error("eBay crawl failed: %s", type(exc).__name__)
+            raise CrawlerError("eBay crawl failed") from exc
 
         soup = BeautifulSoup(resp.text, "html.parser")
         listing_nodes = soup.select(".s-item__wrapper, .s-item")
@@ -137,7 +147,7 @@ class MarketplaceCrawler:
             currency = "USD" if "$" in price_str else "EUR"
             raw_url = link_elem.get("href", "")
             ext_id_match = re.search(r"/itm/([0-9]+)", raw_url)
-            ext_id = ext_id_match.group(1) if ext_id_match else str(hash(raw_url))
+            ext_id = ext_id_match.group(1) if ext_id_match else stable_external_id(raw_url)
 
             items.append(
                 ListingItem(
@@ -150,7 +160,7 @@ class MarketplaceCrawler:
                 )
             )
 
-        return items or self._fetch_mock(query, max_results)
+        return items
 
     def _fetch_marktplaats(self, query: str, max_results: int) -> List[ListingItem]:
         """Scrape public Marktplaats search index."""
@@ -160,9 +170,9 @@ class MarketplaceCrawler:
         try:
             resp = self.session.get(url, headers=self._headers(), timeout=self.timeout)
             resp.raise_for_status()
-        except Exception as exc:
-            logger.warning(f"Marktplaats crawl failed: {exc}. Falling back to mock feed.")
-            return self._fetch_mock(query, max_results)
+        except requests.RequestException as exc:
+            logger.error("Marktplaats crawl failed: %s", type(exc).__name__)
+            raise CrawlerError("Marktplaats crawl failed") from exc
 
         soup = BeautifulSoup(resp.text, "html.parser")
         items: List[ListingItem] = []
@@ -185,7 +195,7 @@ class MarketplaceCrawler:
             href = card.get("href") or (card.find("a") and card.find("a").get("href")) or ""
             full_url = f"https://www.marktplaats.nl{href}" if href.startswith("/") else href
             ext_id = re.search(r"m[0-9]+", full_url)
-            ext_id_str = ext_id.group(0) if ext_id else str(hash(full_url))
+            ext_id_str = ext_id.group(0) if ext_id else stable_external_id(full_url)
 
             items.append(
                 ListingItem(
@@ -198,4 +208,4 @@ class MarketplaceCrawler:
                 )
             )
 
-        return items or self._fetch_mock(query, max_results)
+        return items
