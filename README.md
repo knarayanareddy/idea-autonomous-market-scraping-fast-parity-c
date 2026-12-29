@@ -2,7 +2,7 @@
 
 > High-speed secondary marketplace crawler (eBay & Marktplaats) utilizing embedded DuckDB local parity checks to eliminate redundant downstream Apify cloud scraping runs and save 80%+ on data ingestion costs.
 
-[![CI Status](https://img.shields.io/badge/tests-6%20passed-brightgreen.svg)]()
+[![CI Status](https://img.shields.io/badge/CI-GitHub%20Actions-blue.svg)]()
 [![DuckDB](https://img.shields.io/badge/DuckDB-1.1+-yellow.svg)](https://duckdb.org)
 [![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)]()
 
@@ -18,6 +18,15 @@ When monitoring secondary marketplaces for newly posted deals or price drops, ex
 3. **Actionable Delta Gating:**
    - **In Parity:** 0 new items & 0 price drops $\rightarrow$ cloud scraper execution is **bypassed** entirely.
    - **Disparity Detected:** New items or price drops $\rightarrow$ triggers targeted Apify actors only for the affected URLs.
+
+---
+
+## Security and Verification Notes
+
+- Live crawl failures raise `CrawlerError`; the tool does **not** silently substitute mock listings for real marketplaces.
+- Apify tokens are sent only in the `Authorization` header (never in URLs) and error results do not echo request details or tokens.
+- Listing prices must be non-negative.
+- CI runs compile checks and the unit test suite on Python 3.12 (`python -m pytest -q`).
 
 ---
 

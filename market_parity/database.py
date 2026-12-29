@@ -23,6 +23,8 @@ class DuckDBMarketStore:
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         else:
             self.db_path = str(db_path)
+            if self.db_path != ":memory:":
+                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
 
         if self.db_path != ":memory:" and Path(self.db_path).exists() and Path(self.db_path).stat().st_size == 0:
             Path(self.db_path).unlink()
